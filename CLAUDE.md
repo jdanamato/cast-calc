@@ -23,12 +23,12 @@ Joe is the sole contributor. Repo has been cleaned up from the original RuneLite
 ```
 src/main/java/com/castcalc/
 ├── CastCalcPlugin.java      — RuneLite plugin entry point; event subscriptions
-├── CastCalcPanel.java       — the entire UI (side panel), ~1200+ lines
+├── CastCalcPanel.java       — the entire UI (side panel), ~1800 lines
 ├── CastCalcStyle.java       — centralized "stylesheet": colors, fonts, spacing, layout constants
 ├── CastCalcConfig.java      — RuneLite config (user-facing settings, all default to sensible values)
 ├── CostCalculator.java      — rune cost math + price cache (client-thread safe) + RuneLineItem data class
-├── ConversionPreset.java    — P&L conversion recipes (tablets, ores, hides, etc.)
-├── SpellDatabase.java       — all ~181 spell definitions (runes, level, XP, category)
+├── ConversionPreset.java    — P&L conversion recipes (tablets, ores, hides, orbs, ensouled heads)
+├── SpellDatabase.java       — all 182 spell definitions (runes, level, XP, category)
 ├── SpellData.java           — data class for one spell
 ├── SpellIcons.java          — spell name → RuneLite SpriteID mapping (icons)
 ├── XpMode.java              — enum: NORMAL / COMBAT / REANIMATE / VARIES
@@ -37,13 +37,20 @@ src/main/java/com/castcalc/
 ├── Rune.java, RuneRequirement.java, RuneSavingGear.java — rune/gear model
 ├── Spellbook.java, SpellCategory.java — enums
 └── (test) src/test/java/com/castcalc/CastCalcPluginTest.java — launches dev client
+
+scripts/check_spells.py            — compares SpellDatabase.java with the OSRS Wiki (see below)
+.github/workflows/check-spells.yml — runs that check every Thursday, opens/closes an issue
+screenshots/                       — README/portfolio screenshots (*-panel.png crops are safe to
+                                     share; most *-window.png show Joe's character name/chat)
+PUBLISHING.md                      — Plugin Hub publishing + maintenance (routine, weekly check)
 ```
 
 ---
 
 ## Feature set (current state, all working)
 
-1. **Spell list** — ~181 spells across Standard/Ancient/Lunar/Arceuus. Search, filter
+1. **Spell list** — 182 spells across Standard/Ancient/Lunar/Arceuus (free spells like
+   home teleports are deliberately left out). Search, filter
    by spellbook/category, sort (Name, Cost, Level, Profit high/low). Click a row to
    expand inline detail (rune breakdown + P&L). **Multiple rows can be expanded
    simultaneously** (not accordion-style).
@@ -61,8 +68,17 @@ src/main/java/com/castcalc/
 5. **Profit/Loss calculator** — per spell, shown as a line-item table (icon, item,
    cost) → divider → output value → profit (green/red). Covers: High/Low Alch (live
    item search), Tan Leather, Plank Make, Superheat, Spin Flax, Superglass Make,
-   String Jewellery, all Reanimate spells (XP-only, no GP profit), and **all**
-   tablet-making teleports (Standard, Ancient, Lunar — ~24 spells).
+   String Jewellery, the 4 Charge Orb spells, lectern tablet-making teleports
+   (Standard, Ancient, Lunar, incl. Civitas illa Fortis; **not** Trollheim, whose
+   tablet isn't lectern-made and is untradeable), and the 4 reanimation tiers.
+   - Reanimation is XP-only: each tier (Basic/Adept/Expert/Master Reanimation) lists
+     the ensouled heads it reanimates as cards titled by head ("Goblin head"), with
+     Total cost, Prayer XP and Cost per XP (`ConversionPreset.reanimate()`,
+     `getPrayerXp()`). The 18 per-creature "Reanimate X" spells were removed from
+     the game in 2021 and from the plugin.
+   - A GE price of 0 means **unknown** (untradeable or not loaded yet), not free:
+     `PresetResult.missingPrice` makes the card show "No GE price" / profit
+     "Unknown", and profit sorting skips it.
 6. **Level/Goal Calculator** — toggle in header reveals:
    - Mode dropdown: **Casts** / **Level** / **Cost**
    - Casts mode: type a cast count → total GP cost + XP/level reached
@@ -71,9 +87,19 @@ src/main/java/com/castcalc/
    - Cost mode: GP budget (supports `1k`/`1.5m` shorthand) → casts affordable + XP/level reached
    - Non-calculable spells (combat, reanimate, "varies") are muted with a label
      instead of showing misleading numbers.
+   - Cost (low/high) sorts by what the row shows: in Level mode with a target set,
+     that's total GP to the target (`sortCost()` / `castsToTarget()`), not cost per
+     cast. Muted rows always sort last.
 7. **Spell & item icons** — 20px icons throughout (spell rows via `SpriteManager`,
    P&L table items + rune breakdown items via `ItemManager`). Async-loaded, scaled
    after load (critical — see Pitfalls).
+8. **Spell data check** — `python3 scripts/check_spells.py` reads every spell
+   infobox from the OSRS Wiki and reports missing/removed spells and level, XP or
+   rune differences (exit 0 = all match). A GitHub Action runs it Thursdays 14:00
+   UTC and opens an issue "Spell data differs from the OSRS Wiki" when it finds
+   something. Leave a spell out on purpose via `IGNORED` / `PLUGIN_ONLY` in the
+   script. **Run it after any change to `SpellDatabase.java`.** All 182 spells
+   matched the wiki as of 2026-11-23.
 
 ---
 
@@ -124,6 +150,14 @@ min/max height only, letting Swing truncate naturally. Tooltips show full text
 on hover if truncated. Short inline rows (like rune line items: icon + name +
 qty + cost, all short strings) use a plain `BoxLayout.X_AXIS` row of small
 JLabels instead — no truncation needed since the content is short by construction.
+
+### Text fields listen to the text, not the keys
+Search fields use a `DocumentListener` (via the `addDocumentListener()` helper),
+not a `KeyListener`: key listeners miss pasted text, and the old alch search also
+added a new action to its debounce `Timer` on every key release (one pause = one
+search per keypress). The alch search's debounce `Timer` gets its action once, at
+construction, and the listener only calls `restart()`. Use the same pattern for
+any new input field.
 
 ### Inline expansion, not page navigation
 Two earlier designs were tried and discarded:
@@ -183,16 +217,24 @@ these to recur:
 - `ItemID.CARRALLANGAR_TELEPORT` doesn't exist — it's `CARRALLANGER_TELEPORT`
   (an old in-game misspelling preserved in the constant name; the display name
   was later corrected but the Java constant wasn't renamed).
-- Individual `SpriteID.SPELL_REANIMATE_<CREATURE>` constants don't exist — the
-  18 individual reanimate spells were merged into 4 tiers in a 2021 game update;
-  only `SPELL_BASIC/ADEPT/EXPERT/MASTER_REANIMATION` sprites exist. Mapped
-  proportionally by level in `SpellIcons.java`.
+- Only the 4 `SPELL_BASIC/ADEPT/EXPERT/MASTER_REANIMATION` sprites exist (the
+  per-creature reanimate spells are gone from the game and the plugin).
+- **Ensouled heads have two item IDs each.** The plain constant (e.g.
+  `ENSOULED_GOBLIN_HEAD`, 13447) is untradeable with no GE price; the
+  GE-tradeable one has a numeric suffix (`ENSOULED_GOBLIN_HEAD_13448`). Using the
+  plain ones silently priced every head at 0 gp. Check unfamiliar item IDs
+  against the GE item list (prices.runescape.wiki `/api/v1/osrs/mapping`).
 - `SpriteID.SPELL_TELEGROUP_*` don't exist — Telegroup spells reuse their
   individual-teleport counterpart's sprite.
-- `SpriteID.SPELL_KOUREND_CASTLE_TELEPORT` and `SPELL_BATTLEFRONT_TELEPORT`
-  don't exist in the targeted RuneLite version — left uncommented/blank icon.
-- Only `SpriteID.SPELL_RESURRECT_SUPERIOR_SKELETON` is confirmed to exist among
-  the 9 Resurrect spell variants — all 9 fall back to that one sprite.
+- Kourend Castle Teleport's sprite is `SPELL_TELEPORT_TO_KOUREND`. Astral Contact
+  (renamed from NPC Contact) uses `SPELL_NPC_CONTACT`.
+- No named sprite exists for Battlefront Teleport or the 2025 Sailing spells
+  (Monster Inspect, Summon Boat, Teleport to Boat), so they show no icon. The
+  Arceuus group has unnamed sprites 1251/1255/1258/1265 (Battlefront is probably
+  one of them) — Joe chose to leave it blank rather than guess.
+- Resurrect thralls: one sprite per tier (`SPELL_RESURRECT_LESSER_GHOST`,
+  `..._SUPERIOR_SKELETON`, `..._GREATER_ZOMBIE`) shared by its ghost/skeleton/
+  zombie variants.
 - There is no Vengeance Group in OSRS (it's a RuneScape 3 spell); an entry for
   it was removed. `scripts/check_spells.py` catches spells like this.
 
@@ -218,6 +260,13 @@ cross-references.
   self-evident without a label. Each rune now reads as one natural sentence-like
   line: `[icon] Law x2: 240 gp`, with only the `x2:` portion muted. This mirrors
   the "no header, icon does the labeling" pattern already used for the P&L table.
+- Losses are red (`LOSS = ColorScheme.PROGRESS_ERROR_COLOR`). It used to be
+  `GRAND_EXCHANGE_ALCH`, which is RuneLite's *gold* alch-price color — check a
+  ColorScheme constant's actual RGB before using it by name.
+- P&L line items only fit ~72px of name text (~11 characters) next to a value
+  before Swing truncates, so input names are kept short enough not to truncate to
+  the same prefix as their output ("Green hide" vs "Green dragon leather",
+  "Mahog. logs", "Addy ore"). Output names stay full: they also title the card.
 - "P&L" label kept as-is (not renamed to "Profitable") because the category
   includes spells that can *lose* money too (e.g. teleport tablets at bad GE
   prices) — "Profitable" would be misleading.
@@ -295,9 +344,11 @@ that's a regression — the cleanup above is the fix.
 **On git workflow:** Joe works solo, directly on `master`, no PR-based workflow
 for this repo. A "Create PR" button showing up in a git GUI tool is a red
 herring for this project — it's for merging one branch into another, which
-isn't Joe's workflow here. Only relevant later for the *actual* Plugin Hub
-submission, which is a PR against `runelite/plugin-hub` (a different repo
-entirely), not this repo.
+isn't Joe's workflow here. Releases go out through PRs against
+`runelite/plugin-hub` (a different repo) that bump the `commit=` in
+`plugins/cast-calc`; see `PUBLISHING.md`. Pushing to `master` alone does **not**
+reach players. Open a new hub PR once the previous one is merged (updating a
+merged PR's branch does nothing).
 
 ---
 
@@ -324,6 +375,10 @@ entirely), not this repo.
 - Break large features into explicit stages and ask clarifying questions before
   writing code when a feature has many open design branches (this was
   explicitly requested for the Level Calculator and worked well).
+- Joe can't log in to OSRS for Claude (passwords are off-limits). To test in the
+  real client, run `./gradlew clean run` and let Joe log in; the dev client uses
+  Joe's RuneLite profile, so it also loads the **Plugin Hub copy** of Cast Calc —
+  turn that one off to avoid two panels. Never click in the game view.
 - If a "large diff" looks alarming, don't assume the worst — check what actually
   changed before treating it as a regression. In one case a 4,000+ line diff
   Joe flagged as suspicious turned out to be harmless repo-hygiene cleanup
@@ -331,19 +386,22 @@ entirely), not this repo.
 
 ---
 
-## Immediate next steps / open threads (as of last message)
+## Immediate next steps / open threads (as of 2026-11-29)
+
+Everything up to `edd4ddc` is live on the Plugin Hub (hub PR 21192 merged
+2026-11-23). Open threads:
 
 1. Level Calculator polish, if continuing: per-bolt Enchant Crossbow Bolt
    entries; "hide vs mute" config option; possibly a summary/aggregate view
-   (total runes needed across all rune types to reach a goal).
+   (total runes needed across all rune types to reach a goal). Reanimation tiers
+   are still muted in Level mode with the label "Negligible Magic XP", which is no
+   longer accurate (Master Reanimation gives 170 XP) — Joe hasn't decided.
 2. Alch search result item icons still use the pre-fix unscaled pattern — low
-   priority, deferred by Joe.
-3. Consider whether `getCostBreakdown()` (the legacy string-map method in
-   `CostCalculator`) should just be deleted now that nothing calls it, or left
-   as-is for now — no urgency either way.
-4. Plugin Hub submission not yet started (push to GitHub, fork
-   `runelite/plugin-hub`, add marker file, open PR) — was explained early on but
-   not executed; revisit once the plugin is feature-complete and polished.
-5. A portfolio case-study write-up was already drafted (separate from this repo)
-   describing the project for Joe's portfolio site — not part of the codebase,
-   mentioned for context only.
+   priority, deferred by Joe. The alch result cards also have no item icons.
+3. `getCostBreakdown()` in `CostCalculator` is still unused legacy code.
+4. Battlefront Teleport and the Sailing spells have no icon (see landmines).
+5. Degrime could get a P&L (grimy -> clean herbs); not built.
+6. Portfolio: the Cast Calc entry in Joe's Sanity portfolio (project `pwd5as79`,
+   doc `project-cast-calc`) has an unpublished draft with an animated 3D hat GIF
+   as hero and 3 body screenshots. Site-side image/lightbox work happened in the
+   portfolio repo (`~/Developer/portfolio`), not here.

@@ -2,6 +2,19 @@
 
 Cast Calc is a RuneLite side-panel plugin for Old School RuneScape that shows the GP cost of casting spells using live Grand Exchange prices. It covers Standard, Ancient, Lunar, and Arceuus spellbooks, with tools for rune costs, profit/loss checks, rune-saving gear, and Magic training goals.
 
+![Cast Calc at the Grand Exchange: High Level Alchemy expanded, with free fire runes from an equipped staff and alchemy profit/loss for rune platebody variants](screenshots/high-alch-rune-platebody-window.png)
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/free-runes-fire-surge-panel.png" width="200" alt="Fire Surge and Earth Surge expanded, with air and fire runes shown as free from an equipped smoke battlestaff"><br><sub>Free runes from equipped gear</sub></td>
+    <td align="center"><img src="screenshots/level-goal-99-panel.png" width="200" alt="Level mode: total GP and casts needed to reach level 99 with each Standard teleport"><br><sub>Level goal: GP and casts to 99</sub></td>
+    <td align="center"><img src="screenshots/budget-10m-lunar-panel.png" width="200" alt="Cost mode: how many casts and which level a 10M budget buys for each Lunar spell"><br><sub>Budget: what 10M gets you</sub></td>
+    <td align="center"><img src="screenshots/tan-leather-profit-panel.png" width="200" alt="Tan Leather profit/loss for green and blue dragonhide"><br><sub>Profit/loss per cast</sub></td>
+  </tr>
+</table>
+
 ## What It Does
 
 ### Spell Cost Calculator
@@ -47,9 +60,15 @@ For supported utility spells, Cast Calc compares input cost, output value, and r
 - Bronze, iron, silver, steel, gold, mithril, adamantite, and runite bars
 - Supports multi-ore alloy costs such as coal requirements
 
+**Charge Orb**
+- Charge Air, Water, Earth, and Fire Orb (unpowered orb to charged orb)
+
+**Teleport Tablets**
+- Tablet-making at a lectern for Standard, Ancient, and Lunar teleports
+
 **Arceuus Reanimation**
-- Covers all 18 ensouled head types
-- Shows head cost, rune cost, total GP cost, and Prayer XP gained
+- Basic, Adept, Expert, and Master Reanimation, covering all 23 ensouled head types
+- Shows head cost, rune cost, total GP cost, Prayer XP gained, and cost per Prayer XP
 
 ## Settings
 
