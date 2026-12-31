@@ -41,9 +41,15 @@ API change breaks the build and it stays broken, the plugin is disabled with
 
 A weekly cloud routine, "Cast Calc maintenance" (Mondays 14:00 UTC), does this
 automatically: it builds against the latest RuneLite, makes the smallest fix if
-the build breaks, pushes to `master`, and opens or updates the Plugin Hub PR.
-It does not publish if `master` has unreleased feature commits since the
-published commit. Manage it at
+the build breaks, and pushes it to `master`. It can't open the Plugin Hub PR
+itself: it pushes an `update-cast-calc-*` branch to the `jdanamato/plugin-hub`
+fork (so keep the fork) and sends a notification with a link. Open the link and
+click "Create pull request". It does not publish if `master` has unreleased
+commits since the published commit, other than its own build fixes and changes
+to only `.md` files or `screenshots/`. It also sends a notification if the
+plugin is disabled, the build can't be fixed or checked (Maven Central sometimes
+rate-limits it with HTTP 429), or it can't read the Plugin Hub. No notification
+means the build passed and there was nothing to do. Manage it at
 https://claude.ai/code/routines/trig_01G9sZ16fpzhtWcFSqmr2oYh
 
 A weekly GitHub Action, "Check spell data" (Thursdays 14:00 UTC, the day after
